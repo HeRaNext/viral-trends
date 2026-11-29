@@ -6,9 +6,14 @@ import {
   COUNTRIES,
   COUNTRY_LABEL,
   SOURCE_META,
+  buildRisingPhrases,
+  buildYouTubeTopics,
+  sortTrendItems,
   type Country,
+  type SortMode,
   type SourceKey,
   type TrendsResult,
+  type TrendItem,
 } from "@/lib/trends";
 
 const REFRESH_SECONDS = 60;
@@ -34,17 +39,21 @@ function fmtClock(iso: string): string {
 
 const SOURCE_BADGE: Record<SourceKey, string> = {
   youtube: "bg-red-100 text-red-800",
+  trendreport: "bg-rose-100 text-rose-800",
   "google-trends": "bg-blue-100 text-blue-800",
   "x-trends": "bg-zinc-200 text-zinc-800",
   "google-news": "bg-amber-100 text-amber-800",
-  wikipedia: "bg-emerald-100 text-emerald-800",
   "hacker-news": "bg-orange-100 text-orange-800",
+  bluesky: "bg-sky-100 text-sky-800",
+  mastodon: "bg-violet-100 text-violet-800",
 };
 
 export default function Dashboard({ initial }: { initial: TrendsResult }) {
   const [data, setData] = useState<TrendsResult>(initial);
   const [country, setCountry] = useState<"ALL" | Country>("ALL");
   const [source, setSource] = useState<"ALL" | SourceKey>("ALL");
+  const [sort, setSort] = useState<SortMode>("views");
+  const [topicFilter, setTopicFilter] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(REFRESH_SECONDS);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,7 +90,9 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
     };
   }, [refresh]);
 
-  const items = useMemo(() => {
+  // Base set: country + source filters. Topics and rising phrases are
+  // computed from this set, so they always match what is shown.
+  const baseItems = useMemo(() => {
     return data.items.filter(
       (it) =>
         (country === "ALL" || it.country === country) &&
@@ -89,8 +100,24 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
     );
   }, [data.items, country, source]);
 
+  const topics = useMemo(() => buildYouTubeTopics(baseItems), [baseItems]);
+  const risingPhrases = useMemo(() => buildRisingPhrases(baseItems), [baseItems]);
+
+  const activeTopic = topicFilter ? topics.find((t) => t.phrase === topicFilter) : undefined;
+
+  const items = useMemo(() => {
+    const list = activeTopic
+      ? baseItems.filter((it) => activeTopic.videoIds.includes(it.id))
+      : baseItems;
+    return sortTrendItems(list, sort);
+  }, [baseItems, activeTopic, sort]);
+
   const failedSources = (Object.keys(data.sources) as SourceKey[]).filter(
     (s) => !data.sources[s].ok && data.sources[s].error !== "skipped by filter",
+  );
+  const droppedTotal = (Object.values(data.sources) as { dropped24h?: number }[]).reduce(
+    (s, st) => s + (st.dropped24h ?? 0),
+    0,
   );
 
   return (
@@ -107,6 +134,26 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
               }`}
             >
               {c === "ALL" ? "All" : COUNTRY_LABEL[c]}
+            </button>
+          ))}
+        </div>
+        {/* Sort: most viewed / most recent */}
+        <div className="flex rounded-lg border border-zinc-300 overflow-hidden" role="group" aria-label="Sort items">
+          {(
+            [
+              { key: "views", label: "সবচেয়ে বেশি ভিউ" },
+              { key: "recent", label: "সবচেয়ে নতুন" },
+            ] as const
+          ).map((o) => (
+            <button
+              key={o.key}
+              onClick={() => setSort(o.key)}
+              aria-pressed={sort === o.key}
+              className={`px-3 py-1.5 text-sm font-medium ${
+                sort === o.key ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 hover:bg-zinc-100"
+              }`}
+            >
+              {o.label}
             </button>
           ))}
         </div>
@@ -160,19 +207,25 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
       <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
         {ALL_SOURCES.map((s) => {
           const st = data.sources[s];
+          const dropped = st.dropped24h ?? 0;
           return (
             <span
               key={s}
               className={`rounded-full px-2 py-0.5 ${
                 st.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
               }`}
-              title={st.error ?? SOURCE_META[s].blurb}
+              title={dropped > 0 ? `${dropped} older than 24h — hidden` : SOURCE_META[s].blurb}
             >
               {SOURCE_META[s].label}: {st.ok ? `${st.count} items` : "failed"}
             </span>
           );
         })}
       </div>
+      <p className="mt-2 text-xs text-zinc-500">
+        Only the last 24 hours — anything older is hidden
+        {droppedTotal > 0 ? ` (${droppedTotal} older items hidden this refresh)` : ""}. X and
+        Bluesky lists are live “trending now” lists, shown without a time.
+      </p>
 
       {error && (
         <p className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">
@@ -186,6 +239,70 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
         </p>
       )}
 
+      {/* Topics today — clustered from the day's YouTube trending videos.
+          Tap a topic to see only its videos. */}
+      {topics.length > 0 && (
+        <section className="mt-6">
+          <h2 className="text-base font-semibold text-zinc-900">Topics today</h2>
+          <p className="text-xs text-zinc-500">
+            Stories from today&apos;s YouTube trending videos — tap a topic to see its videos.
+          </p>
+          <ul className="mt-2 space-y-2">
+            {topics.map((t) => (
+              <li key={t.phrase}>
+                <button
+                  type="button"
+                  onClick={() => setTopicFilter(topicFilter === t.phrase ? null : t.phrase)}
+                  aria-pressed={topicFilter === t.phrase}
+                  className={`block w-full text-left rounded-xl border p-3 ${
+                    topicFilter === t.phrase
+                      ? "border-zinc-900 bg-zinc-900 text-white"
+                      : "border-zinc-200 bg-white hover:border-zinc-400"
+                  }`}
+                >
+                  <span className="block font-semibold">{t.phrase}</span>
+                  <span className={`mt-0.5 block text-xs ${topicFilter === t.phrase ? "text-zinc-300" : "text-zinc-500"}`}>
+                    {t.videoCount} videos · {t.channelCount} channels ·{" "}
+                    {t.viewsKnown > 0 ? `${t.totalViews.toLocaleString("en-US")} views` : "views not reported"}
+                  </span>
+                  <span className={`mt-1 block text-xs ${topicFilter === t.phrase ? "text-zinc-200" : "text-zinc-600"}`}>
+                    Top video: {t.topVideo.title}
+                    {t.topVideo.channel ? ` — ${t.topVideo.channel}` : ""}
+                    {typeof t.topVideo.viewCount === "number" ? ` · ${t.topVideo.viewCount.toLocaleString("en-US")} views` : ""}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {topicFilter && (
+            <button
+              type="button"
+              onClick={() => setTopicFilter(null)}
+              className="mt-2 rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+            >
+              Show all topics
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Rising phrases in today's trending video titles */}
+      {risingPhrases.length > 0 && (
+        <section className="mt-5">
+          <h2 className="text-sm font-semibold text-zinc-900">Rising in video titles today</h2>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {risingPhrases.map((p) => (
+              <span
+                key={p.phrase}
+                className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700"
+              >
+                {p.phrase} · {p.videoCount} videos
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* List */}
       {items.length === 0 ? (
         <p className="mt-8 text-center text-sm text-zinc-500">
@@ -193,7 +310,7 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
         </p>
       ) : (
         <ul className="mt-4 space-y-2">
-          {items.map((it) => (
+          {items.map((it: TrendItem) => (
             <li
               key={it.id}
               className="flex gap-3 rounded-xl border border-zinc-200 bg-white p-3 hover:border-zinc-400"
@@ -223,6 +340,9 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
                 >
                   {it.title}
                 </a>
+                {it.description && (
+                  <p className="mt-0.5 text-xs text-zinc-500 line-clamp-2">{it.description}</p>
+                )}
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                   <span className={`rounded-full px-2 py-0.5 font-medium ${SOURCE_BADGE[it.source]}`}>
                     {SOURCE_META[it.source].label}
@@ -230,6 +350,11 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
                   <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600">
                     {COUNTRY_LABEL[it.country]}
                   </span>
+                  {it.channel && <span className="text-zinc-600 font-medium">{it.channel}</span>}
+                  {it.publisher && <span className="text-zinc-600">via {it.publisher}</span>}
+                  {it.category && (
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600">{it.category}</span>
+                  )}
                   {it.trafficLabel && (
                     <span className="text-zinc-600 font-medium">{it.trafficLabel}</span>
                   )}

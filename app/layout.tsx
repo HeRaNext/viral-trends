@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Viral Trends — US UK AU",
   description:
-    "What is going viral right now in the USA, UK and Australia — YouTube trending, Google Trends, X topics, top news, most-read Wikipedia articles and Hacker News.",
+    "Only the last 24 hours of what is going viral in the USA, UK and Australia — YouTube trending with real view counts, grouped into topics, plus Google Trends, X topics, top news, Bluesky and Mastodon.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
