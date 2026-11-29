@@ -5,7 +5,12 @@ now** in the USA, UK and Australia — so you can pick documentary video
 topics. Title + link only; you open the link and check the views yourself.
 
 - **Live page:** `/` — country tabs (All / USA / UK / Australia), source
-  filter, auto-refresh every 60 seconds with a countdown.
+  filter as a one-line chip list ("Clear All" active by default, click a
+  source chip to show only that source), auto-refresh every 60 seconds
+  with a countdown. Items show a thumbnail on mobile and desktop
+  (YouTube video thumbnails and Wikipedia article images, both free, no
+  key); items whose source carries no image show a small neutral
+  placeholder tile with the source name instead, so rows stay aligned.
 - **JSON feed:** `/api/trends` returns
   `{ updatedAt, countries: ["US","GB","AU"], items: [...] }` — the full data
   as an array. Filters: `?country=US` and `?source=youtube`.
@@ -67,7 +72,7 @@ reads). No view counts are fetched through any key.
 | Google Trends | "Trending now" searches per country | Public RSS `https://trends.google.com/trending/rss?geo=XX` (no key). Traffic band comes free in the feed | Minutes–hourly |
 | X / Twitter trends | Top X topics per country | Public page `trends24.in/<country>/` — plain HTML list of trend links, parsed server-side (public page, no login) | Minutes |
 | Google News | Top stories per country | Public RSS `https://news.google.com/rss?hl=…&gl=…&ceid=…` (no key). Top stories = highest-traffic news | Minutes |
-| Wikipedia most-read | Most-read English Wikipedia articles | Wikimedia Pageviews API `…/metrics/pageviews/top/en.wikipedia/all-access/<date>` (free, no key). Data lags ~48h, so we use 2 days ago. Global English list, shown under US | Daily |
+| Wikipedia most-read | Most-read English Wikipedia articles | Wikimedia Pageviews API `…/metrics/pageviews/top/en.wikipedia/all-access/<date>` (free, no key). Data lags ~48h, so we use 2 days ago. Global English list, shown under US. Article images come from the free Wikimedia Pageimages API (`action=query&prop=pageimages`, one batched call, no key); articles without an image get no thumbnail | Daily |
 | Hacker News | Top stories | Official Firebase API `hacker-news.firebaseio.com/v0/topstories.json` + item fetches (free, no key) | Minutes |
 
 ## Sources evaluated and REJECTED (with reasons)
@@ -100,6 +105,10 @@ reads). No view counts are fetched through any key.
   (`INVIDIOUS_BASE`). The other sources keep working.
 - **Reddit, TikTok, Facebook, Instagram cannot be added for free** — their
   trending data is login-walled or paid at the source (see the table above).
+- **Only YouTube and Wikipedia items have real thumbnails.** Google
+  Trends, X, Google News and Hacker News feeds carry no image at all, so
+  those rows show a plain placeholder tile with the source name. No image
+  is ever invented or fetched from article pages.
 - **Wikipedia data is ~2 days old** (the API lags ~48 hours). It shows what
   people were reading, not what broke in the last hour.
 - **"Viral" here means "top of a trending list"** — each source ranks its own

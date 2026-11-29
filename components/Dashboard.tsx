@@ -110,19 +110,6 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
             </button>
           ))}
         </div>
-        <select
-          value={source}
-          onChange={(e) => setSource(e.target.value as "ALL" | SourceKey)}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
-          aria-label="Filter by source"
-        >
-          <option value="ALL">All sources</option>
-          {ALL_SOURCES.map((s) => (
-            <option key={s} value={s}>
-              {SOURCE_META[s].label}
-            </option>
-          ))}
-        </select>
         <button
           onClick={() => void refresh()}
           disabled={refreshing}
@@ -133,6 +120,40 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
         <span className="ml-auto text-xs text-zinc-500">
           Updated {fmtClock(data.updatedAt)} · next refresh in {countdown}s
         </span>
+      </div>
+
+      {/* Source filter — one line of chips, horizontally scrollable on mobile.
+          "Clear All" is active by default (all sources); clicking a source
+          chip activates only that source. Single-select, same as the old
+          dropdown. */}
+      <div className="mt-2 flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Filter by source">
+        <button
+          type="button"
+          onClick={() => setSource("ALL")}
+          aria-pressed={source === "ALL"}
+          className={`rounded-full px-3 py-1 text-xs font-medium shrink-0 ${
+            source === "ALL"
+              ? "bg-zinc-900 text-white"
+              : "bg-white text-zinc-700 border border-zinc-300 hover:bg-zinc-100"
+          }`}
+        >
+          Clear All
+        </button>
+        {ALL_SOURCES.map((s) => (
+          <button
+            type="button"
+            key={s}
+            onClick={() => setSource(s)}
+            aria-pressed={source === s}
+            className={`rounded-full px-3 py-1 text-xs font-medium shrink-0 ${
+              source === s
+                ? "bg-zinc-900 text-white"
+                : "bg-white text-zinc-700 border border-zinc-300 hover:bg-zinc-100"
+            }`}
+          >
+            {SOURCE_META[s].label}
+          </button>
+        ))}
       </div>
 
       {/* Source health */}
@@ -177,14 +198,21 @@ export default function Dashboard({ initial }: { initial: TrendsResult }) {
               key={it.id}
               className="flex gap-3 rounded-xl border border-zinc-200 bg-white p-3 hover:border-zinc-400"
             >
-              {it.thumbnail && (
+              {it.thumbnail ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={it.thumbnail}
                   alt=""
                   loading="lazy"
-                  className="hidden sm:block w-24 h-[68px] rounded-lg object-cover shrink-0"
+                  className="w-20 h-[56px] sm:w-24 sm:h-[68px] rounded-lg object-cover shrink-0"
                 />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="w-20 h-[56px] sm:w-24 sm:h-[68px] rounded-lg bg-zinc-100 text-zinc-400 flex items-center justify-center shrink-0 px-1 text-center text-[11px] font-medium leading-tight"
+                >
+                  {SOURCE_META[it.source].label}
+                </div>
               )}
               <div className="min-w-0">
                 <a

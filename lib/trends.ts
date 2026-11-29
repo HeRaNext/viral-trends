@@ -290,13 +290,52 @@ interface WikiTopResponse {
 
 const WIKI_SKIP = /^(Main_Page|Special:|Wikipedia:|File:|Category:|Template:|Help:|Portal:|MediaWiki:|Talk:|User:)/;
 
+interface WikiImageResponse {
+  query?: {
+    pages?: { title?: string; thumbnail?: { source?: string } }[];
+  };
+}
+
+// Free Wikimedia Pageimages API: one batched call for up to 15 article
+// thumbnails (no key). Returns {} on any failure — callers just show no
+// thumbnail for those articles.
+// NOTE: en.wikipedia.org rate-limits the generic browser User-Agent this
+// app uses elsewhere (HTTP 429), so this call uses a descriptive UA per
+// Wikimedia's API etiquette instead.
+async function fetchWikipediaThumbs(titles: string[]): Promise<Record<string, string>> {
+  if (titles.length === 0) return {};
+  try {
+    const res = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json&formatversion=2&titles=${encodeURIComponent(titles.join("|"))}`,
+      {
+        headers: { "User-Agent": "ViralTrends/1.0 (https://vt24s.vercel.app/)" },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) return {};
+    const data = (await res.json()) as WikiImageResponse;
+    const out: Record<string, string> = {};
+    for (const p of data.query?.pages ?? []) {
+      if (p.title && p.thumbnail?.source) {
+        out[p.title.replace(/ /g, "_")] = p.thumbnail.source;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 async function fetchWikipedia(): Promise<TrendItem[]> {
   const date = wikiDate(2);
   const data = await fetchJson<WikiTopResponse>(
     `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${date}`,
   );
   const articles = (data.items?.[0]?.articles ?? []).filter((a) => !WIKI_SKIP.test(a.article));
-  return articles.slice(0, 15).map((a, i) => ({
+  const top = articles.slice(0, 15);
+  const thumbs = await fetchWikipediaThumbs(top.map((a) => a.article));
+  return top.map((a, i) => ({
     id: `wikipedia-US-${i}`,
     title: a.article.replace(/_/g, " "),
     url: `https://en.wikipedia.org/wiki/${encodeURIComponent(a.article)}`,
@@ -304,6 +343,7 @@ async function fetchWikipedia(): Promise<TrendItem[]> {
     country: "US" as const,
     publishedAt: new Date(`${date.replace(/\//g, "-")}T12:00:00Z`).toISOString(),
     trafficLabel: `${formatCompact(a.views)} reads`,
+    thumbnail: thumbs[a.article],
   }));
 }
 
